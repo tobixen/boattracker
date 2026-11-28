@@ -489,6 +489,12 @@ hand-maintained in `diary-2026.md` meanwhile, from the phone and the point count
 line hides the night at the south anchorage, the case above.
 
 ## Smaller items
+* **`date_segments` should drop GPS-spoofed segments itself.** Track 37 s2-s4 (2025-07-26)
+  lie 300-325 nm off, near Kherson, while the boat was in Sozopol: the plotter's GPS was
+  jammed or spoofed. `timestamp_segments.drop_off_planet` only catches 500 nm or more, so
+  they reached the ledger and are owner rows with no date for now. Compare each segment
+  with the last dated one before it in plotter order, as the questions document of
+  2026-11-27 did, and drop what no boat could have sailed to.
 
 * **`tracker_archive`: GPX names and mail subjects mix a local date with UTC times.** Both
   read `{local start day} ... HH:MM-HH:MM UTC`, so a leg starting between 00:00 and 02:00
