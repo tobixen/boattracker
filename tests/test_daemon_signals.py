@@ -152,6 +152,16 @@ def test_unreadable_overrides_fall_back(alarm, monkeypatch, tmp_path):
 
 
 @patch('boattracker.tracker.point.alarm')
+def test_no_stops_and_no_overrides_falls_back(alarm, monkeypatch, tmp_path):
+    ## A fresh daemon has no stops yet; the swing-radius fallback looked at the last one
+    ## regardless and died with an IndexError.
+    pos = anchored(monkeypatch, tmp_path)
+    pos.stop_data = []
+    pos._process_anchorage()
+    assert pos.expected_swing_radius is None
+
+
+@patch('boattracker.tracker.point.alarm')
 def test_the_overrides_are_read(alarm, monkeypatch, tmp_path):
     pos = anchored(monkeypatch, tmp_path)
     (tmp_path / 'anchoring_time').write_text('2024-01-01T130000\n')

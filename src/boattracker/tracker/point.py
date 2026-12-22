@@ -598,7 +598,7 @@ class BoatPosData:
                 self.expected_swing_radius = float(f.readline().strip())
                 anchorage_set_time=0
         except (OSError, ValueError):
-            if self.stop_data[-1]['stop_type'] == 'mooring':
+            if self.stop_data and self.stop_data[-1]['stop_type'] == 'mooring':
                 self.expected_swing_radius = 9
             else:
                 self.expected_swing_radius = None ## calculate later based on anchorage_set_time
