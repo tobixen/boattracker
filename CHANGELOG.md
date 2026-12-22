@@ -101,6 +101,11 @@ making this a python project rather than a directory of scripts.
 - With no `[daemon] status_dir`, the anchor alarm read its override file from the working
   directory instead of treating it as absent.
 - `read_text`/`write_text` took the locale's encoding rather than UTF-8.
+- The daemon's error handlers caught with a bare `except:`, which also swallowed
+  `KeyboardInterrupt`, `SystemExit` and asyncio's `CancelledError`. The connection
+  handler now catches `Exception` and closes the socket in a `finally`, so a cancelled
+  connection is reported as cancelled and still closed; the anchor alarm's override files
+  catch only `OSError` and `ValueError`. Ruff's `E722` is enabled again.
 - `tracker_archive --gaps` ignored `--from`/`--to` and listed every break in the archive.
   The archive now also holds 2023 .. 2025, and every run parsed all of it: with `--from` /
   `--to` the blobs outside the range are skipped unparsed (over five minutes to ~10 s for

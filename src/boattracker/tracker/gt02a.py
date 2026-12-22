@@ -146,29 +146,34 @@ class Receiver:
         self.mypos = mypos
 
     async def receive_blobs(self, reader, writer):
-        while True:
-            try:
-                blob = await asyncio.wait_for(reader.readuntil(b')'), timeout=60)
-                print(f"DEBUG: {blob.decode('ascii')}")
-            except:
-                logging.critical("exception found", exc_info=True)
-                writer.close()
-                break
-            with open('gpstracker.raw', 'ab') as rawfile:
-                rawfile.write(blob)
-                rawfile.write(b'\n')
-            try:
-                if blob.startswith(b'(') and blob.endswith(b')'):
-                    point = parse_blob(blob[1:-1])
-                else:
-                    logging.critical("noise found: %s" % blob)
-            except:
-                logging.critical("exception found", exc_info=True)
-                writer.close()
-                break
-            if point:
-                self.mypos.process_point(point)
-
+        ## Whatever ends the connection - the tracker hanging up, a minute of silence, a blob
+        ## that does not parse - is logged and closes it, and the daemon serves the next
+        ## one.  Only `Exception` is caught: `KeyboardInterrupt`, `SystemExit` and asyncio's
+        ## `CancelledError` (server shutdown) are `BaseException` and go through, which a
+        ## bare `except:` used to swallow.  The `finally` closes the socket on those too.
+        try:
+            while True:
+                try:
+                    blob = await asyncio.wait_for(reader.readuntil(b')'), timeout=60)
+                    print(f"DEBUG: {blob.decode('ascii')}")
+                except Exception:
+                    logging.critical("exception found", exc_info=True)
+                    break
+                with open('gpstracker.raw', 'ab') as rawfile:
+                    rawfile.write(blob)
+                    rawfile.write(b'\n')
+                try:
+                    if blob.startswith(b'(') and blob.endswith(b')'):
+                        point = parse_blob(blob[1:-1])
+                    else:
+                        logging.critical("noise found: %s" % blob)
+                except Exception:
+                    logging.critical("exception found", exc_info=True)
+                    break
+                if point:
+                    self.mypos.process_point(point)
+        finally:
+            writer.close()
 
 def read_file(fn='gpstracker.raw'):
     with open(fn, 'rb') as foofile:

@@ -98,10 +98,6 @@ ignore = [
   # return value is discarded — `mypos.summary(...)` writes the JSON and log files.
   # Ruff's fix drops the assignment, which is fine, but the rule flags them all the same.
   "F841",
-  # Bare `except:` — four sites, all in the live daemon's error handling, where narrowing
-  # to `except Exception` would change which signals propagate.  Recorded in TODO.md as a
-  # thing to fix deliberately, not as a drive-by.
-  "E722",
 ]
 
 [tool.ruff.lint.isort]

@@ -79,10 +79,28 @@ Four findings, all recorded rather than papered over:
   added that read a synthetic GPX off disk, and were confirmed to fail when the bug is
   reintroduced. The lesson generalises: the disk-reading entry points of these tools are
   the least-covered part of them.
-* **Four bare `except:` clauses** remain in the live daemon (`gt02a`, `point`). Narrowing
-  them to `except Exception` changes which signals propagate, so it wants doing
-  deliberately rather than as a lint fix. `E722` is switched off in `pyproject.toml` with
-  that note.
+* ~~**Four bare `except:` clauses** remain in the live daemon (`gt02a`, `point`).~~
+  **Fixed 2026-12-22**, and `E722` is on again. Each now catches what its `try` can
+  actually raise, and the `BaseException`s go through: `KeyboardInterrupt`, `SystemExit`
+  and asyncio's `CancelledError`, which the bare clauses swallowed — a cancelled
+  connection task finished as if the tracker had hung up, and an interrupt during an
+  override read was taken for "no override". `tests/test_daemon_signals.py` pins both
+  halves.
+
+  * `Receiver.receive_blobs`, the read and the parse: `except Exception`. Anything an
+    ordinary failure can be — EOF, the 60 s timeout, a reset, `BlobError`, a bad decode
+    — still logs and ends this connection only. The `writer.close()` moved into a
+    `finally`, so the socket is closed on cancellation as well, and also when
+    `process_point` raises (which still propagates, as before; see the invariant item
+    below).
+  * `_process_anchorage`, the two status-file overrides: `except (OSError, ValueError)`.
+    The bodies are `open`, `readline` and `float` on a path that is always a `str`, so
+    that is the whole list; anything else is a bug and should not read as "no file".
+* **`receive_blobs` reprocesses a stale point after noise.** `point` is only assigned when
+  the blob is bracketed; for noise it keeps the previous iteration's value, so that fix is
+  fed to `process_point` a second time, and noise as the very first read raises
+  `UnboundLocalError` out of the handler. Wants `point = None` at the top of the loop and a
+  test.
 
 **The split is done, 2026-08-18.** Three steps, all of them:
 

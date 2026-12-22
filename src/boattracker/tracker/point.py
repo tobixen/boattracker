@@ -582,7 +582,9 @@ class BoatPosData:
                 raise FileNotFoundError('no [daemon] status_dir configured')
             with open(os.path.join(status_dir, 'anchoring_time')) as f:
                 self.anchor_time = f.readline().strip()
-        except:
+        ## Only a missing, unreadable or unparseable file means "no override"; an interrupt
+        ## while reading one is not, and goes through.
+        except (OSError, ValueError):
             if self.stop_data:
                 self.anchor_time = self.stop_data[-1]['arrival']
             else:
@@ -595,7 +597,7 @@ class BoatPosData:
                                    'anchoring_expected_swing_radius')) as f:
                 self.expected_swing_radius = float(f.readline().strip())
                 anchorage_set_time=0
-        except:
+        except (OSError, ValueError):
             if self.stop_data[-1]['stop_type'] == 'mooring':
                 self.expected_swing_radius = 9
             else:
