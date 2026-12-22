@@ -424,28 +424,6 @@ asked for — the phone's Organic Maps `My Places` export is **not** boat moveme
 never be merged into the boat track. Nothing has needed to live there yet; the exports have
 been consumed straight from `~/Downloads`.
 
-### Two things the move turned up
-
-* **152 MB of exact duplication, still there and not deleted.** `Raymarine/My Data/` is
-  the SD-card staging area, and seven `Tracks*.gpx` in it are **byte-identical** to the
-  copies in the corpus root: `Tracks.gpx`, `Tracks202607.gpx`, `TracksA.gpx`,
-  `TracksAdvt.gpx`, `TracksC.gpx`, `TracksCfn.gpx`, `TracksQ.gpx`. The root copies are the
-  live ones — `find_gaps` uses `os.listdir`, which is flat, so nothing under
-  `Raymarine/My Data/` is ever read. Deleting the seven halves the corpus and loses
-  nothing, but it is the owner's data and the owner's call:
-
-      cd ~/solveig/tracks/boat && cmp -s "Raymarine/My Data/Tracks.gpx" Tracks.gpx && echo same
-
-* **`Raymarine/My Data/TracksSa.gpx` has never been scanned, and may hold real data.**
-  6 MB, 342 segments, tracks named `Med 2023`, `Track 1`, `Track 3` and `Track 4` — the
-  exact tracks the open 2023 and 2024 jobs above are about. It is not at the corpus root,
-  so `os.listdir` has never seen it. `ToSantorini2024.gpx` beside it *is* covered, because
-  that track also sits inside `TracksQ.gpx`, but nothing at root carries a track named
-  `TracksSa`. **Whether it holds segments the corpus lacks is unknown and worth an hour:**
-  copy it to the corpus root, re-run `find_gaps --mode partial`, and see whether the
-  numbers move. `dedupe()` keys on the points themselves, so anything already present will
-  collapse and only genuinely new segments will show.
-
 ## Time Raymarine passages by point count, not by distance
 
 **Found 2026-11-11** (RAYMARINE-GPX.md, "Sampling interval"): under way the plotter lays a
