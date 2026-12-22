@@ -155,7 +155,7 @@ class Receiver:
             while True:
                 try:
                     blob = await asyncio.wait_for(reader.readuntil(b')'), timeout=60)
-                    print(f"DEBUG: {blob.decode('ascii')}")
+                    print(f"DEBUG: {blob.decode('ascii', 'backslashreplace')}")
                 except Exception:
                     logging.critical("exception found", exc_info=True)
                     break
@@ -167,6 +167,7 @@ class Receiver:
                         point = parse_blob(blob[1:-1])
                     else:
                         logging.critical("noise found: %s" % blob)
+                        continue
                 except Exception:
                     logging.critical("exception found", exc_info=True)
                     break

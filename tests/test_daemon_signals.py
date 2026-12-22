@@ -81,6 +81,39 @@ def test_a_malformed_blob_closes_the_connection_and_returns():
     assert writer.closed == 1
 
 
+def hangup():
+    """A fresh hang-up per use: a raised exception instance carries its traceback along."""
+    return asyncio.IncompleteReadError(b'', None)
+
+
+NOISE = b'\x00\x17noise)'
+
+
+def test_noise_as_the_first_read_is_logged_and_skipped():
+    positions, writer = serve(NOISE, hangup())
+    assert positions.points == []
+    assert writer.closed == 1
+
+
+def test_noise_before_a_fix_is_skipped_and_the_fix_processed(caplog):
+    positions, writer = serve(NOISE, GOOD, hangup())
+    assert len(positions.points) == 1
+    assert any(r.getMessage().startswith('noise found') for r in caplog.records)
+    assert writer.closed == 1
+
+
+def test_noise_after_a_fix_does_not_resend_that_fix():
+    positions, writer = serve(GOOD, NOISE, hangup())
+    assert len(positions.points) == 1
+    assert writer.closed == 1
+
+
+def test_non_ascii_noise_does_not_end_the_connection():
+    positions, writer = serve(b'\xff\xfe)', GOOD, hangup())
+    assert len(positions.points) == 1
+    assert writer.closed == 1
+
+
 def test_a_failure_while_processing_a_point_propagates_and_still_closes():
     ## Only the read and the parse are guarded; a bug further down is not a hang-up and
     ## should be seen, but the socket is still closed on the way out.

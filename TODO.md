@@ -96,11 +96,6 @@ Four findings, all recorded rather than papered over:
   * `_process_anchorage`, the two status-file overrides: `except (OSError, ValueError)`.
     The bodies are `open`, `readline` and `float` on a path that is always a `str`, so
     that is the whole list; anything else is a bug and should not read as "no file".
-* **`receive_blobs` reprocesses a stale point after noise.** `point` is only assigned when
-  the blob is bracketed; for noise it keeps the previous iteration's value, so that fix is
-  fed to `process_point` a second time, and noise as the very first read raises
-  `UnboundLocalError` out of the handler. Wants `point = None` at the top of the loop and a
-  test.
 
 **The split is done, 2026-08-18.** Three steps, all of them:
 
