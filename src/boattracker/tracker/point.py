@@ -603,7 +603,7 @@ class BoatPosData:
             else:
                 self.expected_swing_radius = None ## calculate later based on anchorage_set_time
 
-        if not self.expected_swing_radius and self.mode == 'sailing' and self.stop_data[-1]['departure'] != 'NA' and (now() - ts2dt(self.stop_data[-1]['departure'])).total_seconds() > alarm_period:
+        if not self.expected_swing_radius and self.mode == 'sailing' and self.stop_data and self.stop_data[-1]['departure'] != 'NA' and (now() - ts2dt(self.stop_data[-1]['departure'])).total_seconds() > alarm_period:
             alarm("Anchoring alarm is disabled, we're probably sailing", 0)
             return
 

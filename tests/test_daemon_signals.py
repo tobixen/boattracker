@@ -195,6 +195,17 @@ def test_no_stops_and_no_overrides_falls_back(alarm, monkeypatch, tmp_path):
 
 
 @patch('boattracker.tracker.point.alarm')
+def test_sailing_with_no_stops_is_missing_data(alarm, monkeypatch, tmp_path):
+    ## Under way before the first stop: the "probably sailing" check looked at the last
+    ## stop regardless and died with an IndexError.
+    pos = anchored(monkeypatch, tmp_path)
+    pos.stop_data = []
+    pos.mode = 'sailing'
+    pos._process_anchorage()
+    alarm.assert_called_once_with("Anchoring alarm is disabled, missing data", 3)
+
+
+@patch('boattracker.tracker.point.alarm')
 def test_the_overrides_are_read(alarm, monkeypatch, tmp_path):
     pos = anchored(monkeypatch, tmp_path)
     (tmp_path / 'anchoring_time').write_text('2024-01-01T130000\n')
