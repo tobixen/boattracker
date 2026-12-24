@@ -582,9 +582,14 @@ test, not slow code.**
   budget bounds only what it names. **This was the dominant cause of the flake.**
 * **The 0.8 s per-16-points budget is genuinely tight.** It peaks at **0.40 s on an idle
   machine** and **0.88 s at load average ~3** — always at `i=10800` or `i=11744`, the stop
-  transitions described below. So a default `pytest` run on a busy laptop still fails, by
-  design: `TRACKER_NOPERF=1` is the escape hatch and prints the overrun. **Do not raise the
-  number instead** — a budget nudged upward whenever it complains stops detecting anything.
+  transitions described below. Those are wall clock; since 2026-12-24 the budgets count CPU
+  time instead. That is not enough alone: the peak was 0.42 s of CPU at load average 2 but
+  1.17 s at 12. A fixed reference loop slowed down about as much (44 ms to 120 ms), so an
+  exceeded budget is stretched by that ratio. The ratio is the smallest of several samples
+  taken before and after the measured block, so it errs towards failing, and a busy machine
+  can still fail the budget. `TRACKER_NOPERF=1` is still the escape hatch and prints the
+  overrun. **Do not raise the number instead** — a budget nudged upward whenever it
+  complains stops detecting anything.
 
 An earlier version of this note called the whole thing "a budget with about 2x headroom". That
 is true of the 0.8 s one and was wrong about the 30 s one, which had no headroom for a reason

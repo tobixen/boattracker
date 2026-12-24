@@ -52,7 +52,9 @@ exporters and its hand-built plans live at `[paths] journey`, outside this repos
 they document what was done rather than how to do it. If you are adding an exporter, read
 `boattracker.nfl.export_partial_runs` and `merge_leg`, which are the maintained way.
 
-**Two test budgets measure wall clock** and will fail on a loaded machine by design.
+**The budgets in `test_parser.py` measure CPU time**, and stretch when a reference loop shows
+that the CPU itself is running slower than normal. That makes them less sensitive to other
+load, not immune: they can still fail on a busy machine.
 `TRACKER_NOPERF=1` is the escape hatch and prints the overrun. Do not raise the numbers to
 make them pass — a budget nudged upward whenever it complains stops detecting anything.
 `TODO.md` has the measurements.

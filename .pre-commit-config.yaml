@@ -42,8 +42,9 @@ repos:
     hooks:
       - id: pytest
         name: pytest
-        # TRACKER_NOPERF=1 because two budgets in test_parser.py measure wall clock and
-        # fail on a loaded laptop by design — see TODO.md, "Why test_parser.py is slow".
+        # TRACKER_NOPERF=1 because the budgets in test_parser.py are sensitive to what
+        # else the laptop is doing, though less than they were — see TODO.md,
+        # "Why test_parser.py is slow".
         # A push should not be blocked by what else the machine happens to be doing.
         entry: env TRACKER_NOPERF=1 python -m pytest
         language: system

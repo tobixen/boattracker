@@ -18,6 +18,7 @@ def test_the_config_module_is_still_the_test_one():
     assert config.CONFIG_FILE == conftest.ABSENT_CONFIG
     assert config.BOAT_NAME == 'Testboat'
     assert config.DATA == str(conftest.REPO)
+    assert config.TRACKER == str(conftest.REPO)
 
 
 ## Git: the developer's ~/.gitconfig and /etc/gitconfig must not reach the tests that run it.

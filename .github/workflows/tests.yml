@@ -33,9 +33,9 @@ jobs:
         run: ruff check .
 
       - name: Tests
-        # Two budgets in test_parser.py measure wall clock and fail on a loaded machine by
-        # design (TODO.md, "Why test_parser.py is slow").  A shared CI runner is exactly
-        # that, so the budgets are not enforced here — they are a local signal.
+        # The budgets in test_parser.py measure CPU time, calibrated on one laptop
+        # (TODO.md, "Why test_parser.py is slow").  A shared CI runner may be slower, so
+        # the budgets are not enforced here — they are a local signal.
         env:
           TRACKER_NOPERF: "1"
         run: pytest

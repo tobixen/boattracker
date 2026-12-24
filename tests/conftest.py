@@ -36,6 +36,11 @@ os.environ.setdefault("NFL_FROM_MAIL", "skipper@example.org")
 os.environ.setdefault("SOLVEIG_DIR", str(REPO / "tests" / "no-such-diary"))
 os.environ.setdefault("PHOTO_ROOT", str(REPO / "tests" / "no-such-photos"))
 
+# The data and state roots default to the checkout, but only in a clone: in a `git worktree`
+# they default to the user's own XDG directories.  Forced, like git's below.
+ROOTS = {"TRACKER_ROOT": str(REPO), "TRACKER_DATA": str(REPO)}
+os.environ.update(ROOTS)
+
 os.environ.update({
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",

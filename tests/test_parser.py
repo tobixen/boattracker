@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 from unittest.mock import patch
 
@@ -9,25 +10,37 @@ from boattracker.tracker import alarm, gt02a
 from boattracker.tracker.point import BoatPosData, Path, ts2dt
 
 alarm.enable = False
-t = time.time()
+t = time.process_time()
 
-## The check_time budgets below are wall-clock, hence sensitive to what else the
-## machine is doing.  They are asserted by default on purpose: if the parser gets
-## slower, that should surface soon rather than quietly.  Set TRACKER_NOPERF=1 to
-## downgrade them to warnings for a run on a loaded machine - the overrun is still
-## printed, so it does not go under the radar.
+## The check_time budgets below count this process's CPU time, not wall clock, so waiting
+## for a busy CPU does not use them up.  A shared or throttled core also computes slower,
+## by 2.7x at load average 12, so an exceeded budget is stretched by slowdown(), and a note
+## printed.  That takes the smallest of several samples from before and after the measured
+## block, to err towards failing: a busy machine can still fail a budget.  They are
+## asserted by default on purpose: if the parser gets slower, that should surface soon
+## rather than quietly.  Set TRACKER_NOPERF=1 to downgrade them to warnings - the overrun
+## is still printed, so it does not go under the radar.
 ##
-## Measured headroom (idle machine, 2026-08-15): data.split() 11.1-11.7s against 30s,
+## Measured headroom (wall clock on an idle machine, 2026-08-15): data.split() 11.1-11.7s against 30s,
 ## the every-16-points budget of 0.8s peaks at 0.40s, and the big_processes budget of
 ## 8s at 0.54s.  The peaks are single process_point calls at stop transitions, where
 ## MooringPath.extend replays a whole accumulated near-position batch and each replayed
 ## point costs a geodesic distance calculation (~205us).  See "Why test_parser.py is
 ## slow" in TODO.md.
 ##
-## `t` is module-global, so a budget measures the time since the *previous* check_time
+## `t` is module-global, so a budget measures the CPU time since the *previous* check_time
 ## anywhere in the file - which across tests means it also measures whatever test ran in
 ## between.  Call mark() to start a measurement rather than inheriting one.
 NOPERF = bool(os.environ.get('TRACKER_NOPERF'))
+
+## CPU seconds for reference_loop() on the machine the budgets were measured on,
+## when nearly idle.  Measured 2026-12-24.
+REFERENCE_LOOP = 0.0011
+
+## Taken only when a budget is exceeded; about 0.1 s, to outlast a momentary slow spell.
+SAMPLES_AFTER = 100
+
+samples_before = []
 
 
 @pytest.fixture(autouse=True)
@@ -43,29 +56,98 @@ def in_a_scratch_directory(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
 
+def reference_loop():
+    """CPU seconds for a fixed piece of work that has nothing to do with the parser."""
+    start = time.process_time()
+    x = 0.0
+    for i in range(10000):
+        x += (i * 1.0001) % 7
+    return time.process_time() - start
+
+
 def mark():
     """Start a fresh measurement, so the next check_time() bounds only what follows."""
-    global t
-    t = time.time()
+    global t, samples_before
+    samples_before = [reference_loop() for _ in range(3)]
+    t = time.process_time()
+
+
+def slowdown():
+    """How many times slower than normal the CPU ran around the measured block, at least 1.
+
+    The smallest sample counts: one slow moment must not excuse a slow parser.
+    """
+    samples = samples_before + [reference_loop() for _ in range(SAMPLES_AFTER)]
+    return max(1.0, min(samples) / REFERENCE_LOOP)
 
 
 def check_time(acceptable=3, what="step"):
-    global t
-    t2 = time.time()
-    elapsed = t2-t
-    t = t2
+    elapsed = time.process_time() - t
+    factor = 1.0 if elapsed < acceptable else slowdown()
+    mark()
     if elapsed < acceptable:
         return
-    msg = f"{what} took {elapsed:.2f}s, budget is {acceptable}s"
+    msg = f"{what} took {elapsed:.2f}s of CPU, budget is {acceptable}s"
+    if elapsed < acceptable * factor:
+        print(f"PERF NOTE: {msg} (accepted, the CPU is {factor:.1f}x slower than normal)")
+        return
     if NOPERF:
         print(f"PERF WARNING: {msg} (ignored, TRACKER_NOPERF is set)")
         return
-    raise AssertionError(f"{msg}.  Set TRACKER_NOPERF=1 to ignore wall-clock budgets.")
+    raise AssertionError(f"{msg}.  Set TRACKER_NOPERF=1 to ignore the CPU-time budgets.")
 
 ## data contains around 15 hours of tracking.
 ## it should take less than 8 seconds to load
 data = gt02a.read_file(str(DATA / 'test_data.raw'))
 check_time(8, "loading test_data.raw")
+
+def spin(seconds):
+    start = time.process_time()
+    while time.process_time() - start < seconds:
+        pass
+
+
+def test_a_budget_ignores_time_spent_waiting(monkeypatch):
+    ## Waiting for a CPU that something else is using looks just like this to the test.
+    monkeypatch.setattr(sys.modules[__name__], 'NOPERF', False)
+    monkeypatch.setattr(sys.modules[__name__], 'slowdown', lambda: 1.0)
+    mark()
+    time.sleep(0.3)
+    check_time(0.2, "sleeping")
+
+
+def test_a_budget_catches_time_spent_computing(monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'NOPERF', False)
+    monkeypatch.setattr(sys.modules[__name__], 'slowdown', lambda: 1.0)
+    mark()
+    spin(0.05)
+    with pytest.raises(AssertionError, match='budget is 0.04s'):
+        check_time(0.04, "spinning")
+
+
+def test_a_budget_stretches_when_the_cpu_is_slow(monkeypatch, capsys):
+    monkeypatch.setattr(sys.modules[__name__], 'NOPERF', False)
+    monkeypatch.setattr(sys.modules[__name__], 'slowdown', lambda: 100.0)
+    mark()
+    spin(0.05)
+    check_time(0.04, "spinning")
+    assert 'PERF NOTE: spinning took' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(('before', 'after', 'expected'), [
+    ([3, 3, 3], [3] * SAMPLES_AFTER, 3),           # slow throughout
+    ([3, 1, 3], [3] * SAMPLES_AFTER, 1),           # one normal sample before the block
+    ([3, 3, 3], [3] * (SAMPLES_AFTER - 1) + [1], 1),      # ... or after it
+    ([.5, .5, .5], [.5] * SAMPLES_AFTER, 1),       # a fast CPU does not shrink the budget
+])
+def test_only_a_consistently_slow_cpu_counts(monkeypatch, before, after, expected):
+    module = sys.modules[__name__]
+    samples = iter([n * REFERENCE_LOOP for n in before + after])
+    monkeypatch.setattr(module, 'samples_before', [])
+    monkeypatch.setattr(module, 'reference_loop', lambda: next(samples))
+    mark()
+    assert slowdown() == pytest.approx(expected)
+
 
 @patch('boattracker.tracker.point.alarm')
 @patch('boattracker.tracker.point.now')

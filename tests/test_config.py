@@ -16,9 +16,12 @@ writing into `site-packages`.
 """
 
 import importlib
+import importlib.util
 import os
+import shutil
 
 import pytest
+from conftest import ROOTS
 
 from boattracker import config as default_config
 
@@ -62,7 +65,31 @@ def reloaded(monkeypatch, tmp_path):
     for key in ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv('BOATTRACKER_CONFIG', conftest_absent_config())
+    for key, value in ROOTS.items():
+        monkeypatch.setenv(key, value)
     importlib.reload(default_config)
+
+
+@pytest.fixture
+def installed_in(reloaded, monkeypatch, tmp_path):
+    """A fresh config module running from a made-up tree, so that the defaults do not
+    depend on whether this suite runs in a clone, a worktree or an unpacked tarball."""
+    def load(kind='clone', **env):
+        root = tmp_path / kind
+        package = root / 'src' / 'boattracker'
+        package.mkdir(parents=True)
+        if kind == 'clone':
+            (root / '.git').mkdir()
+        elif kind == 'worktree':
+            (root / '.git').write_text('gitdir: /nonexistent/.git/worktrees/x\n')
+        reloaded(XDG_CONFIG_HOME=str(tmp_path / 'xdg-config'),
+                 XDG_DATA_HOME=str(tmp_path / 'xdg-data'), **env)
+        path = shutil.copy(default_config.__file__, package / 'config.py')
+        spec = importlib.util.spec_from_file_location('config_under_test', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module, str(root)
+    return load
 
 
 @pytest.fixture
@@ -77,18 +104,27 @@ def conf(tmp_path):
 
 ## --- what has a default, and what refuses to guess ------------------------------
 
-def test_a_checkout_keeps_the_corpus_beside_the_code(reloaded):
-    cfg = reloaded()
-    assert cfg.TRACKER == REPO
-    assert cfg.DATA == REPO
+def test_a_checkout_keeps_the_corpus_beside_the_code(installed_in):
+    cfg, root = installed_in('clone')
+    assert cfg.TRACKER == root
+    assert cfg.DATA == root
 
 
-def test_the_derived_directories_hang_off_the_data_root(reloaded):
-    cfg = reloaded()
-    assert cfg.GPXDIR == os.path.join(REPO, 'nfl-export')
-    assert cfg.SNAPDIR == os.path.join(REPO, 'nfl-snapshots')
-    assert cfg.ARCHIVE == os.path.join(REPO, 'gpstracker-archive')
-    assert cfg.RETIRED == os.path.join(REPO, 'nfl-retired')
+@pytest.mark.parametrize('kind', ['worktree', 'no-checkout'])
+def test_elsewhere_the_data_goes_to_the_xdg_directories(installed_in, tmp_path, kind):
+    """A linked worktree is deliberately not a data root: `git worktree remove` deletes
+    ignored files, such as the token and the corpus, without a word."""
+    cfg, _root = installed_in(kind)
+    assert cfg.TRACKER == str(tmp_path / 'xdg-config' / 'boattracker')
+    assert cfg.DATA == str(tmp_path / 'xdg-data' / 'boattracker')
+
+
+def test_the_derived_directories_hang_off_the_data_root(installed_in):
+    cfg, root = installed_in()
+    assert cfg.GPXDIR == os.path.join(root, 'nfl-export')
+    assert cfg.SNAPDIR == os.path.join(root, 'nfl-snapshots')
+    assert cfg.ARCHIVE == os.path.join(root, 'gpstracker-archive')
+    assert cfg.RETIRED == os.path.join(root, 'nfl-retired')
 
 
 ## Everything below names a person or a boat, so none of it may be guessed.  Until
@@ -124,11 +160,11 @@ def test_the_importer_address_is_not_personal_and_keeps_its_default(reloaded):
 
 ## --- the environment layer ---------------------------------------------------------
 
-def test_moving_the_data_leaves_the_code_where_it_is(reloaded):
+def test_moving_the_data_leaves_the_code_where_it_is(installed_in):
     """The whole reason for two roots: the corpus can go without the scripts following."""
-    cfg = reloaded(TRACKER_DATA='/mnt/solveig-tracks')
+    cfg, root = installed_in(TRACKER_DATA='/mnt/solveig-tracks')
 
-    assert cfg.TRACKER == REPO
+    assert cfg.TRACKER == root
     assert cfg.DATA == '/mnt/solveig-tracks'
     assert cfg.GPXDIR == '/mnt/solveig-tracks/nfl-export'
     assert cfg.ARCHIVE == '/mnt/solveig-tracks/gpstracker-archive'
@@ -206,7 +242,7 @@ def test_the_file_beats_the_default(reloaded, conf):
     assert reloaded(BOATTRACKER_CONFIG=path).DATA == '/srv/tracks'
 
 
-def test_a_partial_file_leaves_the_rest_alone(reloaded, conf):
+def test_a_partial_file_leaves_the_rest_alone(installed_in, conf):
     """A partial file is the normal case - most people set one or two things.
 
     What "alone" means differs by setting, which is the whole design: `data` has a sensible
@@ -214,10 +250,10 @@ def test_a_partial_file_leaves_the_rest_alone(reloaded, conf):
     rather than being guessed.
     """
     path = conf('[boat]\nname = "Nordkapp"\n')
-    cfg = reloaded(BOATTRACKER_CONFIG=path)
+    cfg, root = installed_in(BOATTRACKER_CONFIG=path)
 
     assert cfg.BOAT_NAME == 'Nordkapp'
-    assert cfg.DATA == REPO
+    assert cfg.DATA == root
     with pytest.raises(Exception) as excinfo:
         _ = cfg.BOAT_ID
     assert is_config_error(excinfo.value)
@@ -228,10 +264,10 @@ def test_a_tilde_in_the_file_is_expanded(reloaded, conf):
     assert reloaded(BOATTRACKER_CONFIG=path).DATA == os.path.expanduser('~/tracks')
 
 
-def test_a_missing_config_file_is_not_an_error(reloaded, tmp_path):
+def test_a_missing_config_file_is_not_an_error(installed_in, tmp_path):
     """Nothing needs configuring to run from a checkout, so absence is the normal state."""
-    cfg = reloaded(BOATTRACKER_CONFIG=str(tmp_path / 'nope.toml'))
-    assert cfg.DATA == REPO
+    cfg, root = installed_in(BOATTRACKER_CONFIG=str(tmp_path / 'nope.toml'))
+    assert cfg.DATA == root
 
 
 def test_an_unparseable_config_file_says_which_file(reloaded, conf):
